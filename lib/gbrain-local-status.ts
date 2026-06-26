@@ -47,6 +47,7 @@ export type LocalEngineStatus =
   | "missing-config"
   | "broken-config"
   | "broken-db"
+  | "slow-engine";
   | "timeout";
 
 export interface ClassifyOptions {
@@ -80,6 +81,9 @@ interface CacheEntry {
 }
 
 export const CACHE_TTL_MS = 60_000;
+export const PROBE_TIMEOUT_MS = Number(
+  process.env.GSTACK_GBRAIN_PROBE_TIMEOUT_MS ?? 20_000
+);
 export const DEFAULT_PROBE_TIMEOUT_MS = 15_000;
 
 /**
@@ -286,6 +290,13 @@ function freshClassify(env?: NodeJS.ProcessEnv): LocalEngineStatus {
 
     // ENOENT can happen if gbrain disappeared between resolveGbrainBin and now.
     if (e.code === "ENOENT") return "no-cli";
+    // Distinguish slow-but-reachable engines from broken configs.
+    if (
+      e.code === "ETIMEDOUT" ||
+      stderr.toLowerCase().includes("timed out")
+    ) {
+      return "slow-engine";
+    }
 
     // Pattern match against gbrain's known error strings. Order matters:
     // "Cannot connect to database" is the more specific DB-unreachable signal.
